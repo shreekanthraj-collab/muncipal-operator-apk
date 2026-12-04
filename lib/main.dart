@@ -76,7 +76,6 @@ class _LoginState extends State<Login> {
   final otp = TextEditingController();
   bool otpRequested = false;
   bool busy = false;
-  String? developmentOtp;
 
   @override
   void dispose() {
@@ -101,7 +100,6 @@ class _LoginState extends State<Login> {
       final result = await municipalApi.requestOtp(digits.substring(digits.length - 10));
       setState(() {
         otpRequested = true;
-        developmentOtp = result['debug_otp']?.toString();
       });
       message('OTP request accepted. Check the registered mobile.');
     } catch (e) {
@@ -173,8 +171,6 @@ class _LoginState extends State<Login> {
                             counterText: '',
                           ),
                         ),
-                        if (developmentOtp != null)
-                          Info('Development OTP: $developmentOtp'),
                       ],
                       const SizedBox(height: 16),
                       SizedBox(
@@ -189,7 +185,6 @@ class _LoginState extends State<Login> {
                           onPressed: busy ? null : () => setState(() {
                                 otpRequested = false;
                                 otp.clear();
-                                developmentOtp = null;
                               }),
                           child: const Text('Change mobile number'),
                         ),
