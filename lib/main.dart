@@ -97,7 +97,7 @@ class _LoginState extends State<Login> {
     }
     setState(() => busy = true);
     try {
-      final result = await municipalApi.requestOtp(digits.substring(digits.length - 10));
+      await municipalApi.requestOtp(digits.substring(digits.length - 10));
       setState(() {
         otpRequested = true;
       });
