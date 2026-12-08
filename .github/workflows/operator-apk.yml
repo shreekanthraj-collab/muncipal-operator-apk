@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/operator-frozen-baseline
+      - feat/municipal-valve-location-registration
 
 jobs:
   build-apk:
