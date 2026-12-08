@@ -279,8 +279,12 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                       if (ward.isEmpty || zone.isEmpty ||
                           (registrationToken == null && valveId.isEmpty) ||
                           (valveType == 'MAIN' && selectedOhtId == null)) {
+                        final message = ward.isEmpty || zone.isEmpty ||
+                                (registrationToken == null && valveId.isEmpty)
+                            ? 'Enter Valve ID, Ward ID and Zone ID.'
+                            : 'Select an active OHT matching this ward and zone for a MAIN valve.';
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Enter Valve ID, Ward ID and Zone ID.')),
+                          SnackBar(content: Text(message)),
                         );
                         return;
                       }
