@@ -60,7 +60,7 @@ void main() {
     expect(requests.last['method'], 'GET');
     expect(
       requests.last['path'],
-      '/api/v1/municipal/valves/manufacturing-qr/scan-preview/ORB-MFG:1:${'a' * 32}',
+      '/api/v1/municipal/valves/manufacturing-qr/scan-preview/ORB-MFG%3A1%3A${'a' * 32}',
     );
     expect(requests.last['authorization'], 'Bearer operator-test-token');
   });
