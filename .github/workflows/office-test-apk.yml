@@ -1,0 +1,46 @@
+name: Build Office Tailscale Test APK
+
+on:
+  push:
+    branches:
+      - test/office-tailscale-http-20261208
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-office-test-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform files
+        run: flutter create --platforms=android .
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build office-test APK
+        run: flutter build apk --release --dart-define=ORB_API_BASE_URL="http://100.121.145.28:8000"
+
+      - name: Upload office-test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: municipal-operator-office-tailscale-test
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
