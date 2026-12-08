@@ -74,6 +74,7 @@ void main() {
       latitude: 13.3409,
       longitude: 74.7421,
       valveType: 'MAIN',
+      ohtId: 'OHT-001',
     );
 
     final placement = requests.last;
@@ -88,6 +89,7 @@ void main() {
       'ward_id': 'WARD-01',
       'zone_id': 'ZONE-01',
       'valve_type': 'MAIN',
+      'oht_id': 'OHT-001',
       'latitude': 13.3409,
       'longitude': 74.7421,
     });
@@ -95,8 +97,8 @@ void main() {
 
   test('manufacturing QR placement rejects unsupported valve type locally', () async {
     await api.verifyOtp('+910000000000', '123456');
-    expect(
-      () => api.registerManufacturingQrPlacement(
+    await expectLater(
+      api.registerManufacturingQrPlacement(
         qrPayload: 'ORB-MFG:1:${'c' * 32}',
         wardId: 'WARD-01',
         zoneId: 'ZONE-01',
@@ -106,6 +108,45 @@ void main() {
       ),
       throwsArgumentError,
     );
-    expect(requests.where((item) => item['method'] == 'POST').length, 1);
+    expect(
+      requests.where((item) =>
+          item['path'] == '/api/v1/municipal/valves/manufacturing-qr/register-placement'),
+      isEmpty,
+    );
   });
+  test('MAIN manufacturing QR placement requires OHT before network call', () async {
+    await api.verifyOtp('+910000000000', '123456');
+    await expectLater(
+      api.registerManufacturingQrPlacement(
+        qrPayload: 'ORB-MFG:1:${'d' * 32}',
+        wardId: 'WARD-01',
+        zoneId: 'ZONE-01',
+        latitude: 13.34,
+        longitude: 74.74,
+        valveType: 'MAIN',
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      requests.where((item) =>
+          item['path'] == '/api/v1/municipal/valves/manufacturing-qr/register-placement'),
+      isEmpty,
+    );
+  });
+
+  test('DISTRIBUTION manufacturing QR placement omits OHT assignment', () async {
+    await api.verifyOtp('+910000000000', '123456');
+    await api.registerManufacturingQrPlacement(
+      qrPayload: 'ORB-MFG:1:${'e' * 32}',
+      wardId: 'WARD-01',
+      zoneId: 'ZONE-01',
+      latitude: 13.34,
+      longitude: 74.74,
+      valveType: 'DISTRIBUTION',
+    );
+    final placement = requests.last;
+    expect(placement['path'], '/api/v1/municipal/valves/manufacturing-qr/register-placement');
+    expect((placement['body'] as Map).containsKey('oht_id'), isFalse);
+  });
+
 }
