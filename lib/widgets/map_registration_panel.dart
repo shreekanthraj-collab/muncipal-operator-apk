@@ -76,7 +76,6 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
       if (!RegExp(r'^ORB-MFG:1:[a-f0-9]{32}$').hasMatch(qrPayload) ||
           valveId.isEmpty ||
           deviceId.isEmpty ||
-          serialNumber.isEmpty ||
           (rawTransport != 'LORA' && rawTransport != 'GSM') ||
           eolStatus != 'PASS' ||
           approvalStatus != 'APPROVED') {
@@ -132,7 +131,7 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(
-            'REGISTER BY VALVE ID',
+            registrationToken == null ? 'REGISTER BY VALVE ID' : 'REGISTER VALVE ON MAP',
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w500),
           ),
           content: SingleChildScrollView(
@@ -162,7 +161,7 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                     const SizedBox(height: 8),
                     InputDecorator(
                       decoration: const InputDecoration(labelText: 'Serial Number'),
-                      child: Align(alignment: Alignment.centerLeft, child: Text(scannedSerialNumber ?? '')),
+                      child: Align(alignment: Alignment.centerLeft, child: Text((scannedSerialNumber == null || scannedSerialNumber.isEmpty) ? 'Not assigned' : scannedSerialNumber)),
                     ),
                     const SizedBox(height: 8),
                     InputDecorator(
