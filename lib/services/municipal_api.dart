@@ -157,8 +157,7 @@ class MunicipalApi {
     }
   }
 
-  Future<List<Map<String, dynamic>>> activeOhts() async {
-    final result = await _request('GET', '/api/v1/municipal/ohts', auth: true);
+  static List<Map<String, dynamic>> parseActiveOhts(dynamic result) {
     if (result is! List) {
       throw const ApiException(502, 'Unexpected OHT list response.');
     }
@@ -166,6 +165,23 @@ class MunicipalApi {
         .map((item) => Map<String, dynamic>.from(item))
         .where((item) => item['oht_id'] != null)
         .toList(growable: false);
+  }
+
+  static void validateOhtAssignment({
+    required String valveType,
+    required String? ohtId,
+  }) {
+    if (valveType == 'MAIN' && (ohtId == null || ohtId.isEmpty)) {
+      throw ArgumentError('Select an existing OHT for a MAIN valve.');
+    }
+    if (valveType == 'DISTRIBUTION' && ohtId != null) {
+      throw ArgumentError('DISTRIBUTION valves cannot be assigned to an OHT.');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> activeOhts() async {
+    final result = await _request('GET', '/api/v1/municipal/ohts', auth: true);
+    return parseActiveOhts(result);
   }
 
   Future<Map<String, dynamic>> scanPreview(String registrationToken) async {
@@ -188,12 +204,7 @@ class MunicipalApi {
     String? ohtId,
   }) async {
     _validateValveType(valveType);
-    if (valveType == 'MAIN' && (ohtId == null || ohtId.isEmpty)) {
-      throw ArgumentError('Select an existing OHT for a MAIN valve.');
-    }
-    if (valveType == 'DISTRIBUTION' && ohtId != null) {
-      throw ArgumentError('DISTRIBUTION valves cannot be assigned to an OHT.');
-    }
+    validateOhtAssignment(valveType: valveType, ohtId: ohtId);
     if (transportType != 'GSM' && transportType != 'LORA') {
       throw ArgumentError.value(transportType, 'transportType');
     }
@@ -226,12 +237,7 @@ class MunicipalApi {
     String? ohtId,
   }) async {
     _validateValveType(valveType);
-    if (valveType == 'MAIN' && (ohtId == null || ohtId.isEmpty)) {
-      throw ArgumentError('Select an existing OHT for a MAIN valve.');
-    }
-    if (valveType == 'DISTRIBUTION' && ohtId != null) {
-      throw ArgumentError('DISTRIBUTION valves cannot be assigned to an OHT.');
-    }
+    validateOhtAssignment(valveType: valveType, ohtId: ohtId);
     if (transportType != 'GSM' && transportType != 'LORA') {
       throw ArgumentError.value(transportType, 'transportType');
     }
