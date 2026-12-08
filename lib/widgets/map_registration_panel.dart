@@ -61,23 +61,33 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
       final token = await _scanToken();
       if (!mounted || token == null || token.trim().isEmpty) return;
 
-      final preview = await widget.api.scanPreview(token.trim());
+      final qrPayload = token.trim();
+      final preview = await widget.api.scanManufacturingQrPreview(qrPayload);
       if (!mounted) return;
 
-      final valveId = (preview['valve_id'] ?? '').toString();
+      final valveId = (preview['valve_id'] ?? '').toString().trim();
+      final deviceId = (preview['device_id'] ?? '').toString().trim();
+      final serialNumber = (preview['serial_number'] ?? '').toString().trim();
       final rawTransport = (preview['transport_type'] ?? '').toString().trim().toUpperCase();
-      final transport = (rawTransport == 'LORA') ? 'LORA' : 'GSM';
+      final eolStatus = (preview['eol_status'] ?? '').toString().trim().toUpperCase();
+      final approvalStatus =
+          (preview['office_approval_status'] ?? '').toString().trim().toUpperCase();
 
-      if (valveId.isEmpty || (rawTransport != 'LORA' &&
-          rawTransport != 'GSM' && rawTransport != 'LTE' &&
-          rawTransport != 'CELLULAR')) {
-        throw Exception('QR preview returned an invalid valve identity or transport.');
+      if (!RegExp(r'^ORB-MFG:1:[a-f0-9]{32}$').hasMatch(qrPayload) ||
+          valveId.isEmpty ||
+          deviceId.isEmpty ||
+          (rawTransport != 'LORA' && rawTransport != 'GSM') ||
+          eolStatus != 'PASS' ||
+          approvalStatus != 'APPROVED') {
+        throw Exception('Server did not verify this as an office-approved manufacturing QR.');
       }
 
       await _showRegistrationCard(
-        registrationToken: token.trim(),
+        registrationToken: qrPayload,
         scannedValveId: valveId,
-        scannedTransport: transport,
+        scannedTransport: rawTransport,
+        scannedDeviceId: deviceId,
+        scannedSerialNumber: serialNumber,
       );
     } catch (error) {
       _message(error.toString().replaceFirst('Exception: ', ''));
@@ -102,6 +112,8 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
     String? registrationToken,
     String? scannedValveId,
     String? scannedTransport,
+    String? scannedDeviceId,
+    String? scannedSerialNumber,
   }) async {
     final position = await _currentPosition();
     if (!mounted) return;
@@ -119,7 +131,7 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(
-            'REGISTER BY VALVE ID',
+            registrationToken == null ? 'REGISTER BY VALVE ID' : 'REGISTER VALVE ON MAP',
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w500),
           ),
           content: SingleChildScrollView(
@@ -136,20 +148,52 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  DropdownButtonFormField<String>(
-                    value: transportType,
-                    decoration: const InputDecoration(labelText: 'Transport Type'),
-                    items: const [
-                      DropdownMenuItem(value: 'GSM', child: Text('GSM / LTE')),
-                      DropdownMenuItem(value: 'LORA', child: Text('LoRa')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => transportType = value);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
+                  if (registrationToken != null) ...[
+                    InputDecorator(
+                      decoration: const InputDecoration(labelText: 'Server-verified Valve ID'),
+                      child: Align(alignment: Alignment.centerLeft, child: Text(scannedValveId ?? '')),
+                    ),
+                    const SizedBox(height: 8),
+                    InputDecorator(
+                      decoration: const InputDecoration(labelText: 'Permanent Device ID'),
+                      child: Align(alignment: Alignment.centerLeft, child: Text(scannedDeviceId ?? '')),
+                    ),
+                    const SizedBox(height: 8),
+                    InputDecorator(
+                      decoration: const InputDecoration(labelText: 'Serial Number'),
+                      child: Align(alignment: Alignment.centerLeft, child: Text((scannedSerialNumber == null || scannedSerialNumber.isEmpty) ? 'Not assigned' : scannedSerialNumber)),
+                    ),
+                    const SizedBox(height: 8),
+                    InputDecorator(
+                      decoration: const InputDecoration(labelText: 'Server-verified Transport'),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(transportType == 'LORA' ? 'LoRa' : 'GSM / LTE'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.verified, color: Colors.green),
+                      title: Text('EOL PASS · Office approved'),
+                      subtitle: Text('Identity and transport verified by server'),
+                    ),
+                  ] else ...[
+                    DropdownButtonFormField<String>(
+                      value: transportType,
+                      decoration: const InputDecoration(labelText: 'Transport Type'),
+                      items: const [
+                        DropdownMenuItem(value: 'GSM', child: Text('GSM / LTE')),
+                        DropdownMenuItem(value: 'LORA', child: Text('LoRa')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => transportType = value);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   DropdownButtonFormField<String>(
                     value: valveType,
                     decoration: const InputDecoration(labelText: 'Valve Type'),
@@ -217,13 +261,12 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                       setDialogState(() => submitting = true);
                       try {
                         if (registrationToken != null) {
-                          await widget.api.registerPlacement(
-                            registrationToken: registrationToken,
+                          await widget.api.registerManufacturingQrPlacement(
+                            qrPayload: registrationToken,
                             wardId: ward,
                             zoneId: zone,
                             latitude: position.latitude,
                             longitude: position.longitude,
-                            transportType: transportType,
                             valveType: valveType,
                           );
                         } else {

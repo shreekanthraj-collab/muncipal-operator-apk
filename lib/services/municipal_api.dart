@@ -166,6 +166,40 @@ class MunicipalApi {
     return Map<String, dynamic>.from(result as Map);
   }
 
+  Future<Map<String, dynamic>> scanManufacturingQrPreview(String qrPayload) async {
+    final result = await _request(
+      'GET',
+      '/api/v1/municipal/valves/manufacturing-qr/scan-preview/${Uri.encodeComponent(qrPayload)}',
+      auth: true,
+    );
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  Future<Map<String, dynamic>> registerManufacturingQrPlacement({
+    required String qrPayload,
+    required String wardId,
+    required String zoneId,
+    required double latitude,
+    required double longitude,
+    String valveType = 'DISTRIBUTION',
+  }) async {
+    _validateValveType(valveType);
+    final result = await _request(
+      'POST',
+      '/api/v1/municipal/valves/manufacturing-qr/register-placement',
+      auth: true,
+      body: {
+        'qr_payload': qrPayload,
+        'ward_id': wardId,
+        'zone_id': zoneId,
+        'valve_type': valveType,
+        'latitude': latitude,
+        'longitude': longitude,
+      },
+    );
+    return Map<String, dynamic>.from(result as Map);
+  }
+
   Future<Map<String, dynamic>> registerPlacement({
     required String registrationToken,
     required String wardId,
