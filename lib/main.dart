@@ -217,7 +217,8 @@ class Info extends StatelessWidget {
 class Home extends StatefulWidget {
   const Home({super.key});
   @override
-  State<Home> createState() => _HomeState();}
+  State<Home> createState() => _HomeState();
+}
 
 class _HomeState extends State<Home> {
   int tab = 0;
@@ -254,7 +255,7 @@ class _HomeState extends State<Home> {
             IconButton(onPressed: logout, icon: const Icon(Icons.logout), tooltip: 'Sign out'),
           ],
         ),
-        body: FutureBuilder<List<MunicipalValve>>(
+        body: tab == 4 ? const Rs485Page() : FutureBuilder<List<MunicipalValve>>(
           future: inventory,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
@@ -289,7 +290,6 @@ class _HomeState extends State<Home> {
 
             if (tab == 1) return ValvePage(title: 'GSM / LTE Valve Control', valves: scoped.where((v) => !v.isLora).toList());
             if (tab == 2) return ValvePage(title: 'LoRa Valve Control', valves: scoped.where((v) => v.isLora).toList());
-            if (tab == 4) return const Rs485Page();
             if (tab == 3) {
               return Column(
                 children: [
@@ -438,7 +438,8 @@ class _ValvePageState extends State<ValvePage> {
 
   Future<void> saveTarget() async {
     final valve = selected;
-    if (valve == null || busy) return;    setState(() => busy = true);
+    if (valve == null || busy) return;
+    setState(() => busy = true);
     try {
       final result = await municipalApi.saveTarget(valve.valveId, target);
       setState(() => targetUpdatedAt = result['updated_at']?.toString());
