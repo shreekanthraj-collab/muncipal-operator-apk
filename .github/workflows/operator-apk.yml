@@ -6,6 +6,9 @@ on:
     branches:
       - main
       - feat/operator-frozen-baseline
+  pull_request:
+    branches:
+      - main
 
 jobs:
   build-apk:
