@@ -123,6 +123,10 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
     final zoneController = TextEditingController();
     var transportType = scannedTransport ?? 'GSM';
     var valveType = 'DISTRIBUTION';
+    List<Map<String, dynamic>> availableOhts = [];
+    var loadingOhts = false;
+    String? ohtLoadError;
+    String? selectedOhtId;
     var submitting = false;
 
     final registered = await showDialog<bool>(
@@ -201,13 +205,83 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                       DropdownMenuItem(value: 'MAIN', child: Text('MAIN')),
                       DropdownMenuItem(value: 'DISTRIBUTION', child: Text('DISTRIBUTION')),
                     ],
-                    onChanged: (value) {
-                      if (value != null) setDialogState(() => valveType = value);
+                    onChanged: (value) async {
+                      if (value == null) return;
+                      setDialogState(() {
+                        valveType = value;
+                        selectedOhtId = null;
+                        if (value == 'MAIN') {
+                          loadingOhts = true;
+                          ohtLoadError = null;
+                        }
+                      });
+                      if (value == 'MAIN') {
+                        try {
+                          final result = await widget.api.activeOhts();
+                          if (!dialogContext.mounted) return;
+                          setDialogState(() {
+                            availableOhts = result;
+                            loadingOhts = false;
+                          });
+                        } catch (error) {
+                          if (!dialogContext.mounted) return;
+                          setDialogState(() {
+                            loadingOhts = false;
+                            ohtLoadError = error.toString();
+                          });
+                        }
+                      }
                     },
                   ),
+                  if (valveType == 'MAIN') ...[
+                    const SizedBox(height: 10),
+                    if (loadingOhts) const LinearProgressIndicator(),
+                    if (ohtLoadError != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Could not load OHTs: $ohtLoadError',
+                            style: const TextStyle(color: Colors.red, fontSize: 12)),
+                      ),
+                    if (!loadingOhts && ohtLoadError == null)
+                      DropdownButtonFormField<String>(
+                        value: selectedOhtId,
+                        decoration: const InputDecoration(
+                          labelText: 'Select OHT matching this ward and zone',
+                        ),
+                        items: availableOhts
+                            .where((oht) =>
+                                (oht['ward_id'] ?? '').toString().trim() == wardController.text.trim() &&
+                                (oht['zone_id'] ?? '').toString().trim() == zoneController.text.trim())
+                            .map((oht) => DropdownMenuItem<String>(
+                                  value: oht['oht_id']?.toString(),
+                                  child: Text('${oht['oht_name'] ?? 'OHT'}'),
+                                ))
+                            .toList(),
+                        onChanged: (value) => setDialogState(() => selectedOhtId = value),
+                      ),
+                    if (!loadingOhts && ohtLoadError == null &&
+                        (wardController.text.trim().isEmpty || zoneController.text.trim().isEmpty))
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Enter Ward ID and Zone ID to list matching OHTs.',
+                            style: TextStyle(fontSize: 12)),
+                      ),
+                    if (!loadingOhts && ohtLoadError == null &&
+                        wardController.text.trim().isNotEmpty &&
+                        zoneController.text.trim().isNotEmpty &&
+                        !availableOhts.any((oht) =>
+                            (oht['ward_id'] ?? '').toString().trim() == wardController.text.trim() &&
+                            (oht['zone_id'] ?? '').toString().trim() == zoneController.text.trim()))
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('No active OHT exists for this ward and zone. Ask Company Admin to create one.',
+                            style: TextStyle(color: Colors.red, fontSize: 12)),
+                      ),
+                  ],
                   const SizedBox(height: 10),
                   TextField(
                     controller: wardController,
+                    onChanged: (_) => setDialogState(() => selectedOhtId = null),
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(labelText: 'Ward ID'),
                   ),
@@ -216,6 +290,7 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                     controller: zoneController,
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(labelText: 'Zone ID'),
+                    onChanged: (_) => setDialogState(() => selectedOhtId = null),
                   ),
                   const SizedBox(height: 10),
                   InputDecorator(
@@ -251,9 +326,14 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                       final valveId = valveIdController.text.trim();
 
                       if (ward.isEmpty || zone.isEmpty ||
-                          (registrationToken == null && valveId.isEmpty)) {
+                          (registrationToken == null && valveId.isEmpty) ||
+                          (valveType == 'MAIN' && selectedOhtId == null)) {
+                        final message = ward.isEmpty || zone.isEmpty ||
+                                (registrationToken == null && valveId.isEmpty)
+                            ? 'Enter Valve ID, Ward ID and Zone ID.'
+                            : 'Select an active OHT matching this ward and zone for a MAIN valve.';
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Enter Valve ID, Ward ID and Zone ID.')),
+                          SnackBar(content: Text(message)),
                         );
                         return;
                       }
@@ -268,6 +348,7 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                             latitude: position.latitude,
                             longitude: position.longitude,
                             valveType: valveType,
+                            ohtId: selectedOhtId,
                           );
                         } else {
                           await widget.api.registerByValveId(
@@ -278,6 +359,7 @@ class _MapRegistrationPanelState extends State<MapRegistrationPanel> {
                             longitude: position.longitude,
                             transportType: transportType,
                             valveType: valveType,
+                            ohtId: selectedOhtId,
                           );
                         }
                         if (dialogContext.mounted) {
