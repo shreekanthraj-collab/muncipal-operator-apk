@@ -57,4 +57,59 @@ void main() {
       expect(valve.hasCoordinates, isFalse);
     });
   });
+
+  group('Municipal OHT contract', () {
+    test('parses active OHT records and ignores entries without an OHT ID', () {
+      final ohts = MunicipalApi.parseActiveOhts([
+        {
+          'oht_id': 'oht-1',
+          'oht_name': 'North Tank',
+          'ward_id': 'WARD-01',
+          'zone_id': 'ZONE-02',
+        },
+        {'oht_name': 'Invalid record'},
+      ]);
+
+      expect(ohts, hasLength(1));
+      expect(ohts.single['oht_id'], 'oht-1');
+      expect(ohts.single['ward_id'], 'WARD-01');
+      expect(ohts.single['zone_id'], 'ZONE-02');
+    });
+
+    test('rejects an unexpected OHT response shape', () {
+      expect(() => MunicipalApi.parseActiveOhts({'items': []}),
+          throwsA(isA<ApiException>()));
+    });
+
+    test('requires an OHT for MAIN valves', () {
+      expect(
+        () => MunicipalApi.validateOhtAssignment(valveType: 'MAIN', ohtId: null),
+        throwsArgumentError,
+      );
+    });
+
+    test('does not allow OHT assignment for DISTRIBUTION valves', () {
+      expect(
+        () => MunicipalApi.validateOhtAssignment(
+            valveType: 'DISTRIBUTION', ohtId: 'oht-1'),
+        throwsArgumentError,
+      );
+    });
+
+    test('allows DISTRIBUTION valves without an OHT', () {
+      expect(
+        () => MunicipalApi.validateOhtAssignment(
+            valveType: 'DISTRIBUTION', ohtId: null),
+        returnsNormally,
+      );
+    });
+
+    test('allows MAIN valves with an OHT selection', () {
+      expect(
+        () => MunicipalApi.validateOhtAssignment(
+            valveType: 'MAIN', ohtId: 'oht-1'),
+        returnsNormally,
+      );
+    });
+  });
 }

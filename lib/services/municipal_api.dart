@@ -157,6 +157,33 @@ class MunicipalApi {
     }
   }
 
+  static List<Map<String, dynamic>> parseActiveOhts(dynamic result) {
+    if (result is! List) {
+      throw const ApiException(502, 'Unexpected OHT list response.');
+    }
+    return result.whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => item['oht_id'] != null)
+        .toList(growable: false);
+  }
+
+  static void validateOhtAssignment({
+    required String valveType,
+    required String? ohtId,
+  }) {
+    if (valveType == 'MAIN' && (ohtId == null || ohtId.isEmpty)) {
+      throw ArgumentError('Select an existing OHT for a MAIN valve.');
+    }
+    if (valveType == 'DISTRIBUTION' && ohtId != null) {
+      throw ArgumentError('DISTRIBUTION valves cannot be assigned to an OHT.');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> activeOhts() async {
+    final result = await _request('GET', '/api/v1/municipal/ohts', auth: true);
+    return parseActiveOhts(result);
+  }
+
   Future<Map<String, dynamic>> scanPreview(String registrationToken) async {
     final result = await _request(
       'GET',
@@ -174,8 +201,10 @@ class MunicipalApi {
     required double longitude,
     required String transportType,
     String valveType = 'DISTRIBUTION',
+    String? ohtId,
   }) async {
     _validateValveType(valveType);
+    validateOhtAssignment(valveType: valveType, ohtId: ohtId);
     if (transportType != 'GSM' && transportType != 'LORA') {
       throw ArgumentError.value(transportType, 'transportType');
     }
@@ -188,6 +217,7 @@ class MunicipalApi {
         'ward_id': wardId,
         'zone_id': zoneId,
         'valve_type': valveType,
+        if (ohtId != null) 'oht_id': ohtId,
         'transport_type': transportType,
         'latitude': latitude,
         'longitude': longitude,
@@ -204,8 +234,10 @@ class MunicipalApi {
     required double longitude,
     required String transportType,
     String valveType = 'DISTRIBUTION',
+    String? ohtId,
   }) async {
     _validateValveType(valveType);
+    validateOhtAssignment(valveType: valveType, ohtId: ohtId);
     if (transportType != 'GSM' && transportType != 'LORA') {
       throw ArgumentError.value(transportType, 'transportType');
     }
@@ -218,6 +250,7 @@ class MunicipalApi {
         'ward_id': wardId,
         'zone_id': zoneId,
         'valve_type': valveType,
+        if (ohtId != null) 'oht_id': ohtId,
         'transport_type': transportType,
         'latitude': latitude,
         'longitude': longitude,
