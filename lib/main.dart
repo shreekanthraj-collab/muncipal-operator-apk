@@ -247,7 +247,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: Text(
-            tab == 0 ? 'Smart Valve Management' : (tab == 1 ? 'GSM / LTE Valves' : (tab == 2 ? 'LoRa Valves' : 'MAP')),
+            tab == 0 ? 'Smart Valve Management' : (tab == 1 ? 'GSM / LTE Valves' : (tab == 2 ? 'LoRa Valves' : (tab == 3 ? 'MAP' : 'RS485 / MODBUS'))),
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w500),
           ),
           actions: [
@@ -255,7 +255,7 @@ class _HomeState extends State<Home> {
             IconButton(onPressed: logout, icon: const Icon(Icons.logout), tooltip: 'Sign out'),
           ],
         ),
-        body: FutureBuilder<List<MunicipalValve>>(
+        body: tab == 4 ? const Rs485Page() : FutureBuilder<List<MunicipalValve>>(
           future: inventory,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
@@ -352,6 +352,7 @@ class _HomeState extends State<Home> {
             NavigationDestination(icon: Icon(Icons.cell_tower), label: 'GSM'),
             NavigationDestination(icon: Icon(Icons.cell_tower), label: 'LoRa'),
             NavigationDestination(icon: Icon(Icons.map), label: 'MAP'),
+            NavigationDestination(icon: Icon(Icons.cable), label: 'RS485'),
           ],
         ),
       );
@@ -634,4 +635,115 @@ class MapPage extends StatelessWidget {
       ),
     ]);
   }
+}
+
+// Page 5: manufacturer-independent RS485 / Modbus device view.
+class Rs485Device {
+  final int slot, slaveId, baud, startRegister, registerCount;
+  final String make, model, parity, measurement, unit, status;
+  final bool configured;
+  const Rs485Device({required this.slot,this.slaveId=0,this.baud=9600,this.startRegister=0,this.registerCount=1,this.make='',this.model='',this.parity='None',this.measurement='',this.unit='',this.status='EMPTY',this.configured=false});
+}
+
+class Rs485Page extends StatefulWidget {
+  const Rs485Page({super.key});
+  @override State<Rs485Page> createState()=>_Rs485PageState();
+}
+class _Rs485PageState extends State<Rs485Page> {
+  final List<Rs485Device> devices=List.generate(8,(i)=>Rs485Device(slot:i+1));
+
+  Future<void> configure(Rs485Device d) async {
+    final make=TextEditingController(text:d.make), model=TextEditingController(text:d.model);
+    final slave=TextEditingController(text:d.slaveId==0?'':d.slaveId.toString());
+    final baud=TextEditingController(text:d.baud.toString());
+    final reg=TextEditingController(text:d.startRegister.toString());
+    final count=TextEditingController(text:d.registerCount.toString());
+    final measure=TextEditingController(text:d.measurement), unit=TextEditingController(text:d.unit);
+    String parity=d.parity;
+    final result=await showDialog<Rs485Device>(context:context,builder:(dc)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
+      title:Text('Configure RS485 Slot '+d.slot.toString()),
+      content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Info('The sensor remains sealed. Use its manufacturer Modbus manual or a verified driver profile. Never guess register addresses or scaling.'),
+        const SizedBox(height:8),TextField(controller:make,decoration:const InputDecoration(labelText:'Manufacturer')),
+        const SizedBox(height:8),TextField(controller:model,decoration:const InputDecoration(labelText:'Model')),
+        const SizedBox(height:8),TextField(controller:slave,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Slave ID (1–247)')),
+        const SizedBox(height:8),TextField(controller:baud,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Baud rate')),
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:parity,decoration:const InputDecoration(labelText:'Parity'),items:['None','Even','Odd'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setD(()=>parity=x??'None')),
+        const SizedBox(height:8),TextField(controller:reg,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Start register address (decimal)')),
+        const SizedBox(height:8),TextField(controller:count,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Register count')),
+        const SizedBox(height:8),TextField(controller:measure,decoration:const InputDecoration(labelText:'Measurement name')),
+        const SizedBox(height:8),TextField(controller:unit,decoration:const InputDecoration(labelText:'Engineering unit')),
+      ]))),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(dc),child:const Text('CANCEL')),
+        FilledButton(onPressed:(){
+          final id=int.tryParse(slave.text), b=int.tryParse(baud.text), r=int.tryParse(reg.text), n=int.tryParse(count.text);
+          if(make.text.trim().isEmpty||model.text.trim().isEmpty||id==null||id<1||id>247||b==null||b<1200||r==null||r<0||r>65535||n==null||n<1||n>125){
+            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Enter valid manufacturer, model and Modbus settings.')));return;
+          }
+          Navigator.pop(dc,Rs485Device(slot:d.slot,make:make.text.trim(),model:model.text.trim(),slaveId:id,baud:b,parity:parity,startRegister:r,registerCount:n,measurement:measure.text.trim(),unit:unit.text.trim(),status:'CONFIGURED',configured:true));
+        },child:const Text('SAVE CONFIG')),
+      ],
+    )));
+    if(result!=null&&mounted){setState(()=>devices[d.slot-1]=result);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved as a local draft. Gateway/server sync is not connected yet.')));}
+    for(final x in [make,model,slave,baud,reg,count,measure,unit]){x.dispose();}
+  }
+
+  void searchDrivers()=>showDialog<void>(context:context,builder:(ctx){
+    final query=TextEditingController();
+    return AlertDialog(title:const Text('Search Driver Catalogue'),content:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:query,decoration:const InputDecoration(labelText:'Manufacturer / model')),
+      const SizedBox(height:10),
+      const Info('Only verified driver profiles should appear here. The driver catalogue API is not connected in this APK branch yet.'),
+    ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('CLOSE'))]);
+  });
+
+  void candidateDrivers()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+    title:const Text('Candidate Drivers'),
+    content:const Text('No candidate driver records are currently synchronized. Add a manufacturer/model and the verified Modbus register map when available. A slave address response alone does not identify the sensor.'),
+    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('CLOSE'))],
+  ));
+
+  void scanInfo()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+    title:const Text('Scan RS485 Devices'),
+    content:const Text('A gateway scan can discover responding Modbus slave IDs. It cannot identify manufacturer/model or infer register maps. Live scan requires gateway/server discovery integration.'),
+    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('CLOSE'))],
+  ));
+
+  Widget deviceCard(Rs485Device d){
+    final color=d.status=='ONLINE'?kGreen:d.status=='OFFLINE'?kRed:Colors.blueGrey;
+    return Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Container(width:40,height:40,alignment:Alignment.center,decoration:BoxDecoration(color:Colors.blueGrey.shade100,borderRadius:BorderRadius.circular(10)),child:Text(d.slot.toString(),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700))),
+        const SizedBox(width:12),Expanded(child:Text(d.configured?(d.measurement.isEmpty?d.model:d.measurement):'RS485 Device Slot',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
+        Container(padding:const EdgeInsets.symmetric(horizontal:13,vertical:8),decoration:BoxDecoration(border:Border.all(color:color.withOpacity(.5)),borderRadius:BorderRadius.circular(9)),child:Text(d.status,style:TextStyle(color:color,fontWeight:FontWeight.w600))),
+      ]),
+      const SizedBox(height:12),
+      Text(d.configured?'Slave ID: '+d.slaveId.toString()+'  •  '+d.make+'  •  Model: '+d.model:'Slot '+d.slot.toString()+'  •  No device configured',style:TextStyle(color:Colors.grey.shade600,fontSize:13)),
+      const SizedBox(height:10),
+      Row(children:[const Text('VALUE',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700)),const SizedBox(width:8),const Text('--',style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),if(d.unit.isNotEmpty)Text(' '+d.unit),const Spacer(),TextButton.icon(onPressed:()=>configure(d),icon:const Icon(Icons.settings,size:18),label:Text(d.configured?'CONFIG':'ADD / CONFIG'))]),
+    ])));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+    children: [
+      const Text('RS485 Device Management', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        OutlinedButton.icon(onPressed: scanInfo, icon: const Icon(Icons.search), label: const Text('SCAN FOR DEVICES')),
+        OutlinedButton.icon(
+          onPressed: devices.any((x) => !x.configured) ? () => configure(devices.firstWhere((x) => !x.configured)) : null,
+          icon: const Icon(Icons.add), label: const Text('ADD MANUALLY'),
+        ),
+        OutlinedButton.icon(onPressed: searchDrivers, icon: const Icon(Icons.manage_search), label: const Text('SEARCH DRIVERS')),
+        OutlinedButton.icon(onPressed: candidateDrivers, icon: const Icon(Icons.list_alt), label: const Text('CANDIDATE DRIVERS')),
+      ]),
+      const SizedBox(height: 8),
+      const Info('Eight fixed Modbus slots. Different manufacturers are supported through verified driver profiles and documented register maps.'),
+      const SizedBox(height: 8),
+      for (final d in devices) deviceCard(d),
+    ],
+  );
 }
