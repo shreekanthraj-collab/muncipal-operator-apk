@@ -31,8 +31,7 @@ class CognitoAuthService {
   final FlutterAppAuth _appAuth;
   final FlutterSecureStorage _storage;
 
-  Future<String?> get accessToken =>
-      _storage.read(key: _accessTokenKey);
+  Future<String?> get accessToken => _storage.read(key: _accessTokenKey);
 
   Future<bool> get isSignedIn async {
     final token = await accessToken;
@@ -50,7 +49,7 @@ class CognitoAuthService {
       ),
     );
 
-    final access = result?.accessToken;
+    final access = result.accessToken;
     if (access == null || access.isEmpty) {
       throw const CognitoAuthException(
         'Cognito did not return an access token.',
@@ -60,10 +59,10 @@ class CognitoAuthService {
     await _storage.write(key: _accessTokenKey, value: access);
     await _storage.write(
       key: _refreshTokenKey,
-      value: result?.refreshToken,
+      value: result.refreshToken,
     );
-    await _storage.write(key: _idTokenKey, value: result?.idToken);
-    final expiry = result?.accessTokenExpirationDateTime;
+    await _storage.write(key: _idTokenKey, value: result.idToken);
+    final expiry = result.accessTokenExpirationDateTime;
     if (expiry != null) {
       await _storage.write(
         key: _expiryKey,
@@ -110,23 +109,23 @@ class CognitoAuthService {
           scopes: scopes,
         ),
       );
-      final access = result?.accessToken;
+      final access = result.accessToken;
       if (access == null || access.isEmpty) {
         throw const CognitoAuthException(
           'Cognito did not return a refreshed access token.',
         );
       }
       await _storage.write(key: _accessTokenKey, value: access);
-      if (result?.refreshToken != null) {
+      if (result.refreshToken != null) {
         await _storage.write(
           key: _refreshTokenKey,
-          value: result!.refreshToken,
+          value: result.refreshToken,
         );
       }
-      if (result?.idToken != null) {
-        await _storage.write(key: _idTokenKey, value: result!.idToken);
+      if (result.idToken != null) {
+        await _storage.write(key: _idTokenKey, value: result.idToken);
       }
-      final expiry = result?.accessTokenExpirationDateTime;
+      final expiry = result.accessTokenExpirationDateTime;
       if (expiry != null) {
         await _storage.write(
           key: _expiryKey,
