@@ -67,6 +67,7 @@ class MunicipalApi {
   final String _baseUrl;
   String? _token;
   String? _legacyOtpToken;
+  Future<String> Function()? _accessTokenProvider;
   final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
 
   bool get configured => _baseUrl.isNotEmpty;
@@ -91,7 +92,9 @@ class MunicipalApi {
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
     if (auth) {
-      final token = _token;
+      final token = _accessTokenProvider != null
+          ? await _accessTokenProvider!()
+          : _token;
       if (token == null || token.isEmpty) {
         throw const ApiException(401, 'Please sign in again.');
       }
@@ -155,6 +158,10 @@ class MunicipalApi {
     );
     _token = cognitoAccessToken;
     _legacyOtpToken = null;
+  }
+
+  void setAccessTokenProvider(Future<String> Function() provider) {
+    _accessTokenProvider = provider;
   }
 
   void setCognitoAccessToken(String token) {
@@ -287,6 +294,7 @@ class MunicipalApi {
   void signOut() {
     _token = null;
     _legacyOtpToken = null;
+    _accessTokenProvider = null;
   }
   void close() => _client.close(force: true);
 }
