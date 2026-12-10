@@ -136,6 +136,7 @@ class _LoginState extends State<Login> {
       await cognitoAuth.signIn();
       final accessToken = await cognitoAuth.requireAccessToken();
       await municipalApi.linkCognitoIdentity(accessToken);
+      municipalApi.setAccessTokenProvider(cognitoAuth.requireAccessToken);
       if (!mounted) return;
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Home()));
     } catch (e) {
