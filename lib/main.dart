@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'services/municipal_api.dart';
+import 'services/cognito_auth_service.dart';
 import 'widgets/map_registration_panel.dart';
 
 const Color kBlue = Color(0xFF2B6F9F);
@@ -75,7 +76,9 @@ class _LoginState extends State<Login> {
   final phone = TextEditingController();
   final otp = TextEditingController();
   bool otpRequested = false;
+  bool otpVerified = false;
   bool busy = false;
+  final CognitoAuthService cognitoAuth = CognitoAuthService();
 
   @override
   void dispose() {
@@ -118,10 +121,26 @@ class _LoginState extends State<Login> {
     setState(() => busy = true);
     try {
       await municipalApi.verifyOtp(digits.substring(digits.length - 10), otp.text.trim());
+      if (mounted) setState(() => otpVerified = true);
+    } catch (e) {
+      message(e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+
+  Future<void> continueWithCognito() async {
+    setState(() => busy = true);
+    try {
+      await cognitoAuth.signIn();
+      final accessToken = await cognitoAuth.requireAccessToken();
+      await municipalApi.linkCognitoIdentity(accessToken);
+      municipalApi.setAccessTokenProvider(cognitoAuth.requireAccessToken);
       if (!mounted) return;
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Home()));
     } catch (e) {
-      message(e.toString());
+      message('Cognito sign-in/link failed: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -159,7 +178,7 @@ class _LoginState extends State<Login> {
                           counterText: '',
                         ),
                       ),
-                      if (otpRequested) ...[
+                      if (otpRequested && !otpVerified) ...[
                         const SizedBox(height: 12),
                         TextField(
                           controller: otp,
@@ -176,20 +195,22 @@ class _LoginState extends State<Login> {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
-                          onPressed: busy ? null : (otpRequested ? verifyOtp : requestOtp),
-                          child: Text(busy ? 'PLEASE WAIT...' : (otpRequested ? 'VERIFY OTP' : 'REQUEST OTP')),
+                          onPressed: busy ? null : (!otpRequested ? requestOtp : (!otpVerified ? verifyOtp : continueWithCognito)),
+                          child: Text(busy ? 'PLEASE WAIT...' : (!otpRequested ? 'REQUEST OTP' : (!otpVerified ? 'VERIFY OTP' : 'CONTINUE WITH COGNITO'))),
                         ),
                       ),
                       if (otpRequested)
                         TextButton(
                           onPressed: busy ? null : () => setState(() {
                                 otpRequested = false;
+                                otpVerified = false;
                                 otp.clear();
+                                municipalApi.signOut();
                               }),
                           child: const Text('Change mobile number'),
                         ),
                       const SizedBox(height: 14),
-                      const Info('Authentication uses the municipality operator phone registered with the server.'),
+                      const Info('First verify the registered operator phone with OTP. Then sign in with the municipality Cognito account to link both identities.'),
                       const SizedBox(height: 8),
                       const Info('Changing the app mobile number requires fresh authentication.'),
                     ],
@@ -240,6 +261,7 @@ class _HomeState extends State<Home> {
 
   void logout() {
     municipalApi.signOut();
+    CognitoAuthService().signOut();
     Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Login()), (_) => false);
   }
 

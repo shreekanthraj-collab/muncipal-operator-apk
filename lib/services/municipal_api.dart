@@ -66,6 +66,8 @@ class MunicipalApi {
 
   final String _baseUrl;
   String? _token;
+  String? _legacyOtpToken;
+  Future<String> Function()? _accessTokenProvider;
   final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
 
   bool get configured => _baseUrl.isNotEmpty;
@@ -84,17 +86,21 @@ class MunicipalApi {
     String path, {
     Map<String, dynamic>? body,
     bool auth = false,
+    Map<String, String>? extraHeaders,
   }) async {
     final request = await _client.openUrl(method, _uri(path));
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
     if (auth) {
-      final token = _token;
+      final token = _accessTokenProvider != null
+          ? await _accessTokenProvider!()
+          : _token;
       if (token == null || token.isEmpty) {
         throw const ApiException(401, 'Please sign in again.');
       }
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     }
+    extraHeaders?.forEach((name, value) => request.headers.set(name, value));
     if (body != null) request.write(jsonEncode(body));
     final response = await request.close();
     final text = await response.transform(utf8.decoder).join();
@@ -130,8 +136,38 @@ class MunicipalApi {
     if (token == null || token.isEmpty) {
       throw const ApiException(502, 'Authentication response did not contain an access token.');
     }
-    _token = token;
+    _legacyOtpToken = token;
     return data;
+  }
+
+  Future<void> linkCognitoIdentity(String cognitoAccessToken) async {
+    final legacy = _legacyOtpToken;
+    if (legacy == null || legacy.isEmpty) {
+      throw const ApiException(401, 'Verify the existing OTP session before linking Cognito.');
+    }
+    if (cognitoAccessToken.isEmpty) {
+      throw const ApiException(401, 'Cognito access token is missing.');
+    }
+    await _request(
+      'POST',
+      '/api/v1/municipal/auth/link-cognito',
+      extraHeaders: {
+        HttpHeaders.authorizationHeader: 'Bearer $legacy',
+        'X-Cognito-Authorization': 'Bearer $cognitoAccessToken',
+      },
+    );
+    _token = cognitoAccessToken;
+    _legacyOtpToken = null;
+  }
+
+  void setAccessTokenProvider(Future<String> Function() provider) {
+    _accessTokenProvider = provider;
+  }
+
+  void setCognitoAccessToken(String token) {
+    if (token.isEmpty) throw ArgumentError.value(token, 'token');
+    _token = token;
+    _legacyOtpToken = null;
   }
 
   Future<List<MunicipalValve>> registeredValves() async {
@@ -255,6 +291,10 @@ class MunicipalApi {
     return Map<String, dynamic>.from(result as Map);
   }
 
-  void signOut() => _token = null;
+  void signOut() {
+    _token = null;
+    _legacyOtpToken = null;
+    _accessTokenProvider = null;
+  }
   void close() => _client.close(force: true);
 }
